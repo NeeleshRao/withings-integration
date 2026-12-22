@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Withings Data</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 1.5rem; }
+    th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+    .msg { padding: .6rem .9rem; border-radius: 6px; margin: .5rem 0; background: #eef; }
+    .msg.error { background: #fdd; } .msg.success { background: #dfd; }
+    button, .btn { padding: .4rem .9rem; border: 0; border-radius: 6px; background: #0b5; color: #fff; cursor: pointer; text-decoration: none; }
+    small { color: #666; }
+    button.link { background: none; color: #06c; padding: 0; text-decoration: underline; }
+    button.danger { background: #c33; }
+  </style>
+</head>
+<body>
+  <p><a href="{% url 'home' %}">&larr; Dashboard</a></p>
+  <h1>Health data <small>({{ start|date:"Y-m-d" }} to {{ end|date:"Y-m-d" }})</small></h1>
+  {% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}
+  {% if fell_back %}<div class="msg">Nothing in the last 90 days, so showing all available data. (The Withings demo user has fixed historical data.)</div>{% endif %}
+  <form method="get">From <input name="start" type="date" value="{{ start|date:'Y-m-d' }}"> to <input name="end" type="date" value="{{ end|date:'Y-m-d' }}"> <button>Load</button></form>
+  <p><small>Found {{ counts.measurements }} measurement groups, {{ counts.activity }} activity days, {{ counts.sleep }} sleep nights, {{ counts.workouts }} workouts, {{ counts.heart }} ECG and {{ counts.stetho }} stethoscope recordings. Tables show at most {{ row_limit }} rows each, newest first.</small></p>
+
+  <h2>Measurements</h2>
+  {% if errors.measurements %}<div class="msg error">{{ errors.measurements }}</div>{% endif %}
+  <table>
+    <tr><th>When (UTC)</th><th>Readings</th></tr>
+    {% for r in measurements %}
+      <tr><td>{{ r.when|date:"Y-m-d H:i" }}</td>
+          <td>{% for label, value, unit in r.readings %}{{ label }}: <strong>{{ value }}</strong> {{ unit }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>
+    {% empty %}<tr><td colspan="2">No measurements in this range.</td></tr>{% endfor %}
+  </table>
+
+  <h2>Daily activity</h2>
+  {% if errors.activity %}<div class="msg error">{{ errors.activity }}</div>{% endif %}
+  <table>
+    <tr><th>Date</th><th>Steps</th><th>Distance (m)</th><th>Calories</th><th></th></tr>
+    {% for a in activity %}
+      <tr><td>{{ a.date }}</td><td>{{ a.steps }}</td><td>{{ a.distance }}</td><td>{{ a.calories }}</td><td><a href="{% url 'withings_intraday' %}?date={{ a.date }}&tz={{ a.timezone|urlencode }}">minute by minute</a></td></tr>
+    {% empty %}<tr><td colspan="5">No activity in this range.</td></tr>{% endfor %}
+  </table>
+
+  <h2>Sleep</h2>
+  {% if errors.sleep %}<div class="msg error">{{ errors.sleep }}</div>{% endif %}
+  <table>
+    <tr><th>Date</th><th>Asleep (min)</th><th>In bed (min)</th><th>Deep</th><th>Light</th><th>REM</th><th>Score</th><th></th></tr>
+    {% for s in sleep %}
+      <tr><td>{{ s.date }}</td><td>{{ s.summary.asleep|default_if_none:"-" }}</td><td>{{ s.summary.in_bed|default_if_none:"-" }}</td><td>{{ s.summary.deep|default_if_none:"-" }}</td><td>{{ s.summary.light|default_if_none:"-" }}</td><td>{{ s.summary.rem|default_if_none:"-" }}</td><td>{{ s.summary.score|default_if_none:"-" }}</td><td><a href="{% url 'withings_sleep_detail' %}?start={{ s.startdate }}&end={{ s.enddate }}">stages</a></td></tr>
+    {% empty %}<tr><td colspan="8">No sleep data in this range.</td></tr>{% endfor %}
+  </table>
+
+  <h2>Workouts</h2>
+  {% if errors.workouts %}<div class="msg error">{{ errors.workouts }}</div>{% endif %}
+  <table>
+    <tr><th>Start (UTC)</th><th>Type</th><th>Minutes</th><th>Calories</th><th>Avg HR</th><th>Steps</th><th>Distance (m)</th></tr>
+    {% for w in workouts %}
+      <tr><td>{{ w.start_dt|date:"Y-m-d H:i" }}</td><td>{{ w.category_label }}</td><td>{{ w.minutes }}</td><td>{{ w.d.calories|default_if_none:"-" }}</td><td>{{ w.d.hr_average|default_if_none:"-" }}</td><td>{{ w.d.steps|default_if_none:"-" }}</td><td>{{ w.d.distance|default_if_none:"-" }}</td></tr>
+    {% empty %}<tr><td colspan="7">No workouts in this range.</td></tr>{% endfor %}
+  </table>
+
+  <h2>ECG recordings</h2>
+  <p><small>Raw waveforms and AFib results may require Withings' Advanced Biomarkers plan.</small></p>
+  {% if errors.heart %}<div class="msg error">{{ errors.heart }}</div>{% endif %}
+  <table>
+    <tr><th>When (UTC)</th><th>Heart rate</th><th>AFib</th><th></th></tr>
+    {% for r in heart %}
+      <tr><td>{{ r.when|date:"Y-m-d H:i" }}</td><td>{{ r.heart_rate|default_if_none:"-" }}</td><td>{{ r.afib_label }}</td><td>{% if r.ecg.signalid %}<a href="{% url 'withings_heart_signal' %}?signalid={{ r.ecg.signalid }}">waveform</a>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4">No ECG recordings in this range.</td></tr>{% endfor %}
+  </table>
+
+  <h2>Stethoscope recordings</h2>
+  {% if errors.stetho %}<div class="msg error">{{ errors.stetho }}</div>{% endif %}
+  <table>
+    <tr><th>When (UTC)</th><th>Heart rate</th><th></th></tr>
+    {% for r in stetho %}
+      <tr><td>{{ r.when|date:"Y-m-d H:i" }}</td><td>{{ r.heart_rate|default_if_none:"-" }}</td><td>{% if r.signalid %}<a href="{% url 'withings_stetho_signal' %}?signalid={{ r.signalid }}">waveform</a>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="3">No stethoscope recordings in this range.</td></tr>{% endfor %}
+  </table>
+
+  <h2>Linked devices</h2>
+  {% if errors.devices %}<div class="msg error">{{ errors.devices }}</div>{% endif %}
+  <table>
+    <tr><th>Model</th><th>Type</th><th>Battery</th><th>Timezone</th><th>Last sync (UTC)</th></tr>
+    {% for d in devices %}
+      <tr><td>{{ d.model|default:"-" }}</td><td>{{ d.type|default:"-" }}</td><td>{{ d.battery|default:"-" }}</td><td>{{ d.timezone|default:"-" }}</td><td>{{ d.last_sync|date:"Y-m-d H:i"|default:"-" }}</td></tr>
+    {% empty %}<tr><td colspan="5">No devices.</td></tr>{% endfor %}
+  </table>
+
+  <h2>Goals</h2>
+  {% if errors.goals %}<div class="msg error">{{ errors.goals }}</div>{% endif %}
+  <table>
+    {% for label, value in goals_rows %}<tr><th>{{ label }}</th><td>{{ value }}</td></tr>
+    {% empty %}<tr><td>No goals set.</td></tr>{% endfor %}
+  </table>
+
+  <h2>Push notifications (webhook)</h2>
+  <p><small>Webhook URL: {{ webhook_url_shown }} (a secret token is appended automatically)</small></p>
+  <form method="post" action="{% url 'withings_subscribe' %}">{% csrf_token %}
+    <button>Subscribe to: {% for k, v in subscribe_applis.items %}{{ v }}{% if not forloop.last %}, {% endif %}{% endfor %}</button>
+  </form>
+  <h3>Active subscriptions</h3>
+  {% if errors.subscriptions %}<div class="msg error">{{ errors.subscriptions }}</div>{% endif %}
+  <table>
+    <tr><th>Category</th><th>Callback</th><th>Expires</th><th>Comment</th><th></th></tr>
+    {% for sub in subscriptions %}
+      <tr><td>{{ sub.label }}</td><td>{{ sub.url_shown }}</td><td>{{ sub.expires_dt|date:"Y-m-d"|default:"-" }}</td><td>{{ sub.comment }}</td>
+          <td>
+            <form method="post" action="{% url 'withings_update_subscription' %}" style="display:inline">{% csrf_token %}<input type="hidden" name="appli" value="{{ sub.appli }}"><button class="link">use current URL</button></form>
+            <form method="post" action="{% url 'withings_unsubscribe' %}" style="display:inline">{% csrf_token %}<input type="hidden" name="appli" value="{{ sub.appli }}"><button class="link">cancel</button></form>
+          </td></tr>
+    {% empty %}<tr><td colspan="5">No active subscriptions.</td></tr>{% endfor %}
+  </table>
+  <h3>Received</h3>
+  <table>
+    <tr><th>Received</th><th>appli</th><th>start</th><th>end</th></tr>
+    {% for n in notifications %}
+      <tr><td>{{ n.received_at }}</td><td>{{ n.appli }}</td><td>{{ n.startdate }}</td><td>{{ n.enddate }}</td></tr>
+    {% empty %}<tr><td colspan="4">None received yet.</td></tr>{% endfor %}
+  </table>
+</body>
+</html>

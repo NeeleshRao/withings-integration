@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Withings Integration</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
+    .msg { padding: .6rem .9rem; border-radius: 6px; margin: .5rem 0; background: #eef; }
+    .msg.error { background: #fdd; } .msg.success { background: #dfd; }
+    button, .btn { padding: .5rem 1rem; border: 0; border-radius: 6px; background: #0b5; color: #fff; cursor: pointer; text-decoration: none; display: inline-block; }
+    button.secondary, .btn.secondary { background: #666; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+    dd { margin: 0; }
+  </style>
+</head>
+<body>
+  <h1>Withings Integration</h1>
+  <p>Signed in as <strong>{{ request.user }}</strong>.</p>
+
+  {% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}
+
+  {% if not configured %}
+    <div class="msg error">WITHINGS_CLIENT_ID / WITHINGS_CLIENT_SECRET are not set in <code>.env</code>.</div>
+  {% endif %}
+
+  {% if connection %}
+    <h2>Connected</h2>
+    <dl>
+      <dt>Withings user id</dt><dd>{{ connection.withings_user_id }}</dd>
+      <dt>Scopes</dt><dd>{{ connection.scope }}</dd>
+      <dt>Access token expires</dt><dd>{{ connection.expires_at }} {% if connection.is_expired %}(expired){% endif %}</dd>
+    </dl>
+    <a class="btn" href="{% url 'withings_data' %}">View health data</a>
+    <form method="post" action="{% url 'withings_refresh' %}" style="display:inline">{% csrf_token %}<button>Refresh tokens</button></form>
+    <form method="post" action="{% url 'withings_disconnect' %}" style="display:inline">{% csrf_token %}<button class="secondary">Disconnect (revokes on Withings)</button></form>
+  {% else %}
+    <h2>Not connected</h2>
+    <a class="btn" href="{% url 'withings_connect' %}">Connect Withings</a>
+    <a class="btn secondary" href="{% url 'withings_connect' %}?demo=1">Connect with demo user</a>
+    <p><small>The demo user needs no Withings account or device; it comes with sample data.</small></p>
+  {% endif %}
+</body>
+</html>
